@@ -105,6 +105,31 @@ test("strict schema, retry, review, untrusted delimiters and attempted injection
   );
   store.db.close();
 });
+test("reset preserves mail, clears all saved analysis, and allows a fresh run", async () => {
+  const store = new Store(":memory:", "");
+  const run = store.run();
+  assert.throws(() => store.reset(), /running/);
+  await run;
+  store.override(inbox[0], { amount: "INR 80000" });
+  store.evaluation(true);
+  store.db.exec(`CREATE TRIGGER block_reset BEFORE DELETE ON evaluations
+    BEGIN SELECT RAISE(ABORT, 'blocked'); END;`);
+  assert.throws(() => store.reset(), /blocked/);
+  assert.ok(store.cached(inbox[0]));
+  assert.equal(store.inputs()[0].changes?.amount, "INR 80000");
+  store.db.exec("DROP TRIGGER block_reset");
+  store.reset();
+  assert.equal(store.progress.done, 0);
+  assert.equal(
+    store.db.prepare("SELECT id FROM emails").all().length,
+    inbox.length,
+  );
+  for (const table of ["decisions", "overrides", "evaluations"])
+    assert.equal(store.db.prepare(`SELECT * FROM ${table}`).all().length, 0);
+  assert.equal((await store.run()).cached, 0);
+  assert.equal((await store.run()).cached, inbox.length);
+  store.db.close();
+});
 test("rate limit retry", async () => {
   let count = 0;
   const m = inbox[0];

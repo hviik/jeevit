@@ -480,5 +480,26 @@ await page.locator(".summary-error").waitFor();
 assert(await page.locator(".summary-ready").isVisible());
 await page.getByRole("button", { name: "Retry" }).click();
 await page.locator(".summary-error").waitFor({ state: "detached" });
+// Never clear the developer's database when running browser tests.
+let resets = 0;
+await page.route("**/api/triage/reset", (route) => {
+  resets++;
+  return route.fulfill({ json: { reset: true } });
+});
+const reset = page.locator(".reset-trigger");
+await reset.click();
+await page.getByRole("button", { name: "Cancel" }).click();
+assert.equal(resets, 0);
+assert(await page.locator(".summary-ready").isVisible());
+await reset.click();
+await page
+  .getByRole("dialog")
+  .getByRole("button", { name: "Reset triage" })
+  .click();
+await page.getByText("Ready for triage").waitFor();
+assert.equal(resets, 1);
+assert.equal(await page.locator(".signal, .summary-ready").count(), 0);
+assert.equal(await page.locator(".row").count(), 15);
+assert(await page.locator(".body").isVisible());
 await browser.close();
 assert.deepEqual(errors, []);

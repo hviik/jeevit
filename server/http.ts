@@ -42,6 +42,12 @@ createServer(async (req, res) => {
           ))
       )
         return send({ error: "Invalid origin or content type" }, 403);
+      if (pathname === "/api/triage/reset") {
+        if (store.progress.running)
+          return send({ error: "Triage is running" }, 409);
+        store.reset();
+        return send({ reset: true });
+      }
       if (
         pathname === "/api/triage" ||
         (pathname === "/api/triage/" + message?.id && message)

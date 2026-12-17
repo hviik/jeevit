@@ -154,6 +154,28 @@ main {
 .triage-action .primary {
   width: 118px;
 }
+.reset-trigger {
+  height: 35px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.confirm-reset {
+  background: #a2342a;
+  color: white;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.confirm-reset:hover:not(:disabled) {
+  background: #882a22;
+}
+@container (max-width: 365px) {
+  .reset-trigger span {
+    display: none;
+  }
+  .reset-trigger {
+    padding: 0 6px;
+  }
+}
 .triage-action [aria-busy="true"],
 .rerun-action [aria-busy="true"] {
   opacity: 1;
@@ -196,7 +218,7 @@ main {
   width: 15px;
   height: 15px;
 }
-@container (min-width: 500px) {
+@container (min-width: 560px) {
   .triage-notice {
     top: 0;
     right: calc(100% + 12px);

@@ -47,6 +47,7 @@ import {
   CalendarCheck,
   ChartColumn,
   Check,
+  RotateCcw,
   RefreshCw,
   Command as Cmd,
   CircleCheck,
@@ -67,6 +68,7 @@ import { Today, Evaluation, type Report } from "./Views";
 import type { Store } from "../server/store";
 const tabs = ["Inbox", "Today", "Evaluation"];
 const icons = [Inbox, CalendarCheck, ChartColumn];
+const resetKey = "jeevit:awaiting-triage";
 type TriageNotice = { text: string; error?: boolean; emailId?: string };
 function triageResult({
   done,
@@ -114,6 +116,11 @@ function App() {
     [model, setModel] = useState(""),
     [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false),
+    [awaiting, setAwaiting] = useState(
+      () => localStorage.getItem(resetKey) === "1",
+    ),
+    [resetting, setResetting] = useState(false),
+    [resetError, setResetError] = useState(""),
     [running, setRunning] = useState(""),
     [notice, setNotice] = useState<(TriageNotice & { id: number }) | null>(
       null,
@@ -188,8 +195,17 @@ function App() {
     try {
       data = await api("inbox");
       if (id !== refreshId.current) return;
-      setInputs(data.inputs);
+      // After a reset, reveal only saved results, never the automatic local preview.
+      const pending = awaiting && data.inputs.some((item) => !item.version);
+      setInputs(
+        pending ? data.inputs.filter((item) => item.version) : data.inputs,
+      );
       setModel(data.model);
+      if (pending) return data.inputs;
+      if (awaiting) {
+        setAwaiting(false);
+        localStorage.removeItem(resetKey);
+      }
     } catch {
       if (id === refreshId.current) setLoadFailed(true);
       return;
@@ -204,6 +220,35 @@ function App() {
       },
     );
     return data.inputs;
+  }
+  async function resetTriage() {
+    if (busy) return;
+    setBusy(true);
+    setResetting(true);
+    setResetError("");
+    try {
+      const result = await api<{ reset: boolean }>("triage/reset", {});
+      if (!result.reset) throw Error("Reset failed");
+      ++refreshId.current;
+      setInputs([]);
+      setReport(null);
+      setAwaiting(true);
+      setLoadFailed(false);
+      choose("");
+      query("");
+      edit(false);
+      tell("");
+      show("");
+      notify({ text: "Triage cleared." });
+      localStorage.setItem(resetKey, "1");
+    } catch {
+      setResetError(
+        "Couldn’t reset triage. Wait for any active run to finish and try again.",
+      );
+    } finally {
+      setResetting(false);
+      setBusy(false);
+    }
   }
   async function run(route = "triage", resume = false) {
     if (busy) return;
@@ -311,8 +356,9 @@ function App() {
     ["Keyboard shortcuts", "?", () => show("help")],
     ["Commands", "Ctrl K", () => show("palette")],
   ];
+  if (!tab && m)
+    actions.push(["Rerun email", "Shift R", () => run("triage/" + m.id)]);
   if (!tab && d) {
-    actions.push(["Rerun email", "Shift R", () => run("triage/" + d.m.id)]);
     if (!d.unsafe && !d.review)
       actions.push(["Edit fields", "E", () => edit(!editing)]);
     if (d.draft && d === group?.at(-1))
@@ -452,7 +498,17 @@ function App() {
           RM
         </span>
       </header>
-      {tab === 1 ? (
+      {tab && awaiting ? (
+        <main className="page">
+          <h1>{tabs[tab]}</h1>
+          <p className="muted mt-3">
+            Run triage on the full inbox to see results here.
+          </p>
+          <button className="outlineBtn mt-4" onClick={() => view(0)}>
+            Back to inbox
+          </button>
+        </main>
+      ) : tab === 1 ? (
         <Today groups={groups} open={open} />
       ) : tab === 2 ? (
         <Evaluation
@@ -495,6 +551,20 @@ function App() {
                   {!notice?.emailId && feedback}
                 </div>
               </div>
+              <button
+                className="reset-trigger"
+                aria-label="Reset triage"
+                title="Reset triage"
+                disabled={busy}
+                onClick={() => {
+                  setResetError("");
+                  setNotice(null);
+                  show("reset");
+                }}
+              >
+                <RotateCcw />
+                <span>Reset</span>
+              </button>
             </div>
             <div className="tools" onFocus={() => setNotice(null)}>
               <label className="search">
@@ -670,6 +740,20 @@ function App() {
                       edit,
                     }}
                   />
+                ) : awaiting &&
+                  !rerunning &&
+                  running !== "triage" &&
+                  !loadFailed ? (
+                  <section className="analysis">
+                    <div className="sectionHead">
+                      <Play />
+                      <h3>Ready for triage</h3>
+                    </div>
+                    <p className="muted">
+                      Select <strong>Run triage</strong> to analyze all{" "}
+                      {emails.length} emails.
+                    </p>
+                  </section>
                 ) : (
                   !loadFailed && <DealSummarySkeleton />
                 )}
@@ -682,11 +766,13 @@ function App() {
         {!import.meta.env.VITE_BROWSER_INBOX && (
           <>
             <span className="dot" />
-            {inputs.some((x) => !x.version)
-              ? model === "Local rules"
-                ? "Local preview"
-                : "Preview · " + model
-              : model || "Local inbox"}
+            {awaiting
+              ? "Awaiting triage"
+              : inputs.some((x) => !x.version)
+                ? model === "Local rules"
+                  ? "Local preview"
+                  : "Preview · " + model
+                : model || "Local inbox"}
           </>
         )}
         <span role="status">
@@ -702,12 +788,17 @@ function App() {
           Shortcuts <kbd>?</kbd>
         </button>
       </footer>
-      <Dialog.Root open={!!modal} onOpenChange={(v) => !v && show("")}>
+      <Dialog.Root
+        open={!!modal}
+        onOpenChange={(v) => !v && !resetting && show("")}
+      >
         <Dialog.Portal>
           <Dialog.Overlay className="overlay" />
           <Dialog.Content
             className="dialog"
-            aria-describedby={undefined}
+            aria-describedby={
+              modal === "reset" ? "reset-description" : undefined
+            }
             onCloseAutoFocus={(e) => {
               if (prior.current?.isConnected) {
                 e.preventDefault();
@@ -716,12 +807,45 @@ function App() {
             }}
           >
             <Dialog.Title>
-              {modal === "help" ? "Keyboard shortcuts" : "Commands"}
-              <Dialog.Close aria-label="Close">
+              {modal === "reset"
+                ? "Reset triage?"
+                : modal === "help"
+                  ? "Keyboard shortcuts"
+                  : "Commands"}
+              <Dialog.Close aria-label="Close" disabled={resetting}>
                 <X />
               </Dialog.Close>
             </Dialog.Title>
-            {modal === "help" ? (
+            {modal === "reset" ? (
+              <>
+                <Dialog.Description id="reset-description" className="muted">
+                  This permanently clears all triage results, corrections and
+                  saved evaluations
+                  {import.meta.env.VITE_BROWSER_INBOX
+                    ? " in this browser"
+                    : " in the local SQLite database"}
+                  . Emails and drafts stay intact. The next run will analyze all{" "}
+                  {emails.length} emails.
+                </Dialog.Description>
+                {resetError && (
+                  <p className="danger mt-3" role="alert">
+                    {resetError}
+                  </p>
+                )}
+                <div className="flex justify-end gap-3 mt-6">
+                  <Dialog.Close className="outlineBtn" disabled={resetting}>
+                    Cancel
+                  </Dialog.Close>
+                  <button
+                    className="confirm-reset"
+                    disabled={busy}
+                    onClick={resetTriage}
+                  >
+                    {resetting ? "Resetting…" : "Reset triage"}
+                  </button>
+                </div>
+              </>
+            ) : modal === "help" ? (
               actions.map(([s, k]) => (
                 <div key={s} className="shortcut">
                   {s}

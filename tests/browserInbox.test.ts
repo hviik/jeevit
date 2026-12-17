@@ -9,6 +9,7 @@ test("the static deployment runs triage and keeps decisions and corrections in b
   const storage = {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
   };
   const call = (route: string, body?: object) =>
     browserInbox(route, body, storage);
@@ -34,4 +35,12 @@ test("the static deployment runs triage and keeps decisions and corrections in b
   assert.equal(data.size, 2);
   call("override/E-11", {});
   assert.deepEqual(email().changes, {});
+  call("override/E-11", { amount: "INR 115000" });
+  data.set("draft:E-11", "keep");
+  call("triage/reset", {});
+  assert.deepEqual([...data], [["draft:E-11", "keep"]]);
+  assert.equal(email().changes, undefined);
+  assert.equal(email().version, undefined);
+  assert.equal(triage("triage").cached, 0);
+  assert.equal(triage("triage").cached, first.done);
 });

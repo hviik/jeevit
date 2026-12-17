@@ -42,9 +42,14 @@ function inputs(state: InboxState, edits = true): Input[] {
 export function browserInbox(
   route: string,
   body?: object,
-  storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = localStorage,
 ): unknown {
   if (route === "progress" && !body) return idle;
+  if (route === "triage/reset" && body) {
+    storage.removeItem(storageKey + ":evaluation");
+    storage.removeItem(storageKey);
+    return { reset: true };
+  }
   const saved = storage.getItem(storageKey);
   const state: InboxState = saved
     ? JSON.parse(saved)

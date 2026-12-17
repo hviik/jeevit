@@ -14,18 +14,21 @@ type Result = { raw: Raw; review?: string };
 export class Store {
   db: DatabaseSync;
   model: string;
-  progress = {
-    running: false,
-    done: 0,
-    total: 0,
-    cached: 0,
-    calls: 0,
-    input: 0,
-    output: 0,
-    ms: 0,
-    review: 0,
-    error: "",
-  };
+  private idle() {
+    return {
+      running: false,
+      done: 0,
+      total: 0,
+      cached: 0,
+      calls: 0,
+      input: 0,
+      output: 0,
+      ms: 0,
+      review: 0,
+      error: "",
+    };
+  }
+  progress = this.idle();
   constructor(
     path = "inbox.sqlite",
     private key = process.env.GROQ_API_KEY,
@@ -65,6 +68,22 @@ export class Store {
       .prepare("INSERT OR REPLACE INTO overrides VALUES(?,?)")
       .run(hash(m), JSON.stringify(changes));
   }
+  reset() {
+    if (this.progress.running) throw Error("Triage is running");
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec(`
+        DELETE FROM decisions;
+        DELETE FROM overrides;
+        DELETE FROM evaluations;
+        COMMIT;
+      `);
+      this.progress = this.idle();
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
   inputs(edits = true): Input[] {
     return inbox.map((m) => {
       const result = this.cached(m);
@@ -98,18 +117,11 @@ export class Store {
   async run(id?: string, force = false) {
     if (this.progress.running) throw Error("A run is already in progress");
     const queue = inbox.filter((m) => !id || id === m.id);
-    const p = (this.progress = {
+    const p: Store["progress"] = (this.progress = {
+      ...this.idle(),
       running: true,
-      done: 0,
       total: queue.length,
-      cached: 0,
-      calls: 0,
-      input: 0,
-      output: 0,
-      ms: 0,
-      review: 0,
-      error: "",
-    } as Store["progress"]);
+    });
     const start = performance.now();
     const worker = async () => {
       while (queue.length) {
@@ -152,14 +164,12 @@ export class Store {
         p.done++;
       }
     };
-    try {
-      await Promise.all([worker(), worker()]);
-    } catch {
+    // Keep reset locked until both workers have stopped writing, even on failure.
+    const workers = await Promise.allSettled([worker(), worker()]);
+    if (workers.some((result) => result.status === "rejected"))
       p.error = "Triage failed. Check the database and retry.";
-    } finally {
-      p.running = false;
-      p.ms = Number((performance.now() - start).toFixed(2));
-    }
+    p.running = false;
+    p.ms = Number((performance.now() - start).toFixed(2));
     return p;
   }
 }
