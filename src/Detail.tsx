@@ -1,5 +1,7 @@
-﻿import { useState, type ReactNode } from "react";
+﻿import { useEffect, useState, type ReactNode } from "react";
 import {
+  LoaderCircle,
+  CircleAlert,
   Pencil,
   ShieldAlert,
   TriangleAlert,
@@ -187,8 +189,78 @@ function term(k: Key, f: Facts, d: Decision) {
     return (n.start ? pretty(n.start) + " – " : "") + pretty(n.deadline);
   return f[k]?.value;
 }
+function SummaryHeading({ children }: { children: ReactNode }) {
+  return (
+    <div className="sectionHead">
+      <ScanText />
+      <h3>Deal summary</h3>
+      <div className="grow" />
+      {children}
+    </div>
+  );
+}
+
+function SummaryProgress({ label }: { label: string }) {
+  return (
+    <span className="summary-progress" role="status">
+      <LoaderCircle className="spinner" />
+      {label}
+    </span>
+  );
+}
+
+export function DealSummarySkeleton() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
+  return (
+    <section className="analysis">
+      <SummaryHeading>
+        <SummaryProgress label="Analyzing" />
+      </SummaryHeading>
+      <div className="summary-placeholder" aria-busy="true">
+        {[
+          [44, 54],
+          [36, 38],
+          [60, 78],
+          [49, 48],
+        ].map(([label, value]) => (
+          <div className="fact" key={label} aria-hidden="true">
+            <span style={{ width: label + "%" }} />
+            <span style={{ width: value + "%" }} />
+          </div>
+        ))}
+        <span style={{ width: "88%" }} />
+        <span style={{ width: "56%" }} />
+      </div>
+    </section>
+  );
+}
+
+export function SummaryError({
+  stale,
+  retry,
+}: {
+  stale: boolean;
+  retry: () => void;
+}) {
+  return (
+    <div className="summary-error" role="alert">
+      <CircleAlert />
+      {stale
+        ? "Couldn’t refresh the deal summary."
+        : "Couldn’t load the deal summary."}
+      <button onClick={retry}>Retry</button>
+    </div>
+  );
+}
+
 export function Detail({
   d,
+  updating,
   group,
   open,
   save,
@@ -196,6 +268,7 @@ export function Detail({
   edit,
 }: {
   d: Decision;
+  updating: boolean;
   group: Decision[];
   open: (id: string) => void;
   save: (patch: Patch) => void;
@@ -238,11 +311,9 @@ export function Detail({
           <ArrowUpRight />
         </button>
       )}
-      <section className="analysis">
-        <div className="sectionHead">
-          <ScanText />
-          <h3>Deal summary</h3>
-          <div className="grow" />
+      <section className="analysis summary-ready">
+        <SummaryHeading>
+          {updating && <SummaryProgress label="Updating" />}
           {!!correction && <small>Corrected</small>}
           {!!correction && d.unsafe && (
             <button onClick={() => save({})}>Reset corrections</button>
@@ -253,7 +324,7 @@ export function Detail({
               {editing ? "Cancel" : "Edit"}
             </button>
           )}
-        </div>
+        </SummaryHeading>
         {editing ? (
           <Editor d={d} save={save} />
         ) : (

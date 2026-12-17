@@ -144,7 +144,89 @@ main {
   border-right: 1px solid var(--line);
 }
 .bar {
+  container-type: inline-size;
   padding: 22px 26px 16px;
+}
+.triage-action {
+  position: relative;
+}
+.triage-action .primary {
+  width: 118px;
+}
+.triage-action [aria-busy="true"] {
+  opacity: 1;
+}
+.triage-notice,
+.summary-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.triage-notice {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  color: var(--green);
+  background: var(--soft);
+  box-shadow: 0 3px 10px #111e1612;
+  pointer-events: none;
+  animation: confirm 3.32s ease-out forwards;
+}
+.triage-notice svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+@container (min-width: 500px) {
+  .triage-notice {
+    top: 0;
+    right: calc(100% + 12px);
+    height: 35px;
+    box-shadow: none;
+  }
+}
+.triage-notice.failed,
+.summary-error {
+  background: color-mix(in srgb, #bf3a25 9%, var(--paper));
+  color: var(--ink);
+}
+.summary-error {
+  margin-top: 24px;
+  padding-block: 4px;
+}
+.summary-error button {
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@keyframes confirm {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  4.82%,
+  95.18% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+  }
+}
+.spinner {
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
 }
 h1,
 h2,
@@ -500,8 +582,7 @@ select.outlineBtn {
     display: none;
   }
 }
-.analysis,
-.skeleton {
+.analysis {
   border-top: 1px solid var(--line);
   margin-top: 24px;
   padding-top: 18px;
@@ -520,6 +601,8 @@ summary,
   gap: 9px;
 }
 .sectionHead {
+  min-height: 32px;
+  flex-wrap: wrap;
   margin-bottom: 10px;
   color: var(--green);
 }
@@ -619,12 +702,49 @@ textarea {
 .editor button {
   margin-top: 10px;
 }
-.skeleton {
-  min-height: 200px;
-  background: repeating-linear-gradient(
-    transparent 0 32px,
-    var(--hover) 32px 54px
-  );
+.summary-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.summary-progress svg.lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--green);
+}
+.summary-placeholder {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+.summary-placeholder .fact {
+  height: 30px;
+  align-items: center;
+}
+.summary-placeholder span {
+  display: block;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.summary-placeholder > span {
+  margin: 10px 4px;
+}
+.summary-placeholder > span:first-of-type {
+  margin-top: 24px;
+}
+.summary-ready {
+  animation: reveal 180ms ease-out;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
 }
 .page {
   display: block;

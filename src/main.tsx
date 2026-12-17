@@ -48,6 +48,9 @@ import {
   ChartColumn,
   RefreshCw,
   Command as Cmd,
+  CircleCheck,
+  CircleAlert,
+  LoaderCircle,
   Play,
   X,
 } from "lucide-react";
@@ -55,7 +58,7 @@ import { Command } from "cmdk";
 import * as Dialog from "@radix-ui/react-dialog";
 import { deals, type Input } from "../shared/deals";
 import { profile, labels, pretty, category, type Patch } from "../shared/terms";
-import { Detail, Evidence } from "./Detail";
+import { DealSummarySkeleton, Detail, Evidence, SummaryError } from "./Detail";
 import { useEvidence } from "./useEvidence";
 import { CopyEmail } from "./CopyEmail";
 import { browserInbox } from "./browserInbox";
@@ -63,6 +66,25 @@ import { Today, Evaluation, type Report } from "./Views";
 import type { Store } from "../server/store";
 const tabs = ["Inbox", "Today", "Evaluation"];
 const icons = [Inbox, CalendarCheck, ChartColumn];
+type TriageNotice = { text: string; error?: boolean };
+function triageResult({
+  done,
+  total,
+  cached,
+  error,
+}: Store["progress"]): TriageNotice {
+  if (error || done !== total)
+    return { text: "Triage failed. Try again.", error: true };
+  if (total > 0 && cached === total)
+    return { text: "Triage has already been run." };
+  const fresh = done - cached;
+  return {
+    text:
+      cached > 0
+        ? `${fresh} new ${fresh === 1 ? "email" : "emails"} processed.`
+        : "Triage complete.",
+  };
+}
 async function api<T>(route: string, body?: object): Promise<T> {
   if (import.meta.env.VITE_BROWSER_INBOX) return browserInbox(route, body) as T;
   const res = await fetch(
@@ -73,7 +95,7 @@ async function api<T>(route: string, body?: object): Promise<T> {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
-      : {},
+      : { signal: AbortSignal.timeout(15000) },
   );
   if (!res.ok) throw Error("Request failed");
   return res.json();
@@ -91,8 +113,22 @@ function App() {
     [model, setModel] = useState(""),
     [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false),
+    [running, setRunning] = useState(""),
+    [notice, setNotice] = useState<(TriageNotice & { id: number }) | null>(
+      null,
+    ),
+    [loadFailed, setLoadFailed] = useState(false),
     [message, tell] = useState(""),
     [editing, edit] = useState(false);
+  const refreshId = useRef(0);
+  function notify(result: TriageNotice) {
+    setNotice({ ...result, id: performance.now() });
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 3320);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const input = useRef<HTMLInputElement>(null),
     article = useRef<HTMLElement>(null),
     prior = useRef<HTMLElement | null>(null);
@@ -133,28 +169,51 @@ function App() {
     );
   }
   async function refresh() {
+    const id = ++refreshId.current;
+    setLoadFailed(false);
     try {
       const data = await api<{ inputs: Input[]; model: string }>("inbox");
+      if (id !== refreshId.current) return;
       setInputs(data.inputs);
       setModel(data.model);
-      setReport(await api<Report>("eval"));
     } catch {
-      tell("Could not load analysis. Check the server and retry.");
+      if (id === refreshId.current) setLoadFailed(true);
+      return;
     }
+    // Evaluation is independent of the summary and should never keep triage busy.
+    api<Report>("eval").then(
+      (result) => {
+        if (id === refreshId.current) setReport(result);
+      },
+      () => {
+        if (id === refreshId.current) tell("Could not load evaluation.");
+      },
+    );
   }
   async function run(route = "triage", resume = false) {
     if (busy) return;
     setBusy(true);
+    if (!resume) {
+      setNotice(null);
+      setRunning(route);
+    }
     try {
       let p = await api<Store["progress"]>(
         resume ? "progress" : route,
         resume ? undefined : {},
       );
       if (resume && !p.running) return;
+      if (resume) setRunning("triage");
+      // Cached runs can finish the entire queue before the POST returns.
+      if (p.running && p.done === p.total) p = await api("progress");
       while (p.running) {
         tell("Analyzing " + p.done + " / " + p.total + " emails…");
         await new Promise((resolve) => setTimeout(resolve, 450));
         p = await api("progress");
+      }
+      if (route === "triage") {
+        notify(triageResult(p));
+        setRunning("");
       }
       tell(
         p.error ||
@@ -171,8 +230,11 @@ function App() {
       );
       await refresh();
     } catch {
+      if (route === "triage")
+        notify({ text: "Couldn’t check triage. Try again.", error: true });
       tell("Could not check triage. Reload to check progress.");
     } finally {
+      setRunning("");
       setBusy(false);
     }
   }
@@ -381,12 +443,39 @@ function App() {
               <h1>Inbox</h1>
               <span className="count">{list.length}</span>
               <div className="grow" />
-              <button className="primary" disabled={busy} onClick={() => run()}>
-                <Play />
-                {busy ? "Working…" : "Run triage"}
-              </button>
+              <div className="triage-action">
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => run()}
+                  aria-busy={running === "triage"}
+                >
+                  {running === "triage" ? (
+                    <>
+                      <LoaderCircle className="spinner" /> Running…
+                    </>
+                  ) : (
+                    <>
+                      <Play /> Run triage
+                    </>
+                  )}
+                </button>
+                <div role="status" aria-atomic="true">
+                  {notice && (
+                    <div
+                      key={notice.id}
+                      className={
+                        "triage-notice" + (notice.error ? " failed" : "")
+                      }
+                    >
+                      {notice.error ? <CircleAlert /> : <CircleCheck />}
+                      {notice.text}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="tools">
+            <div className="tools" onFocus={() => setNotice(null)}>
               <label className="search">
                 <Search />
                 <input
@@ -534,8 +623,12 @@ function App() {
                 <p className="body">
                   {d ? <Evidence d={d} active={activeSource} /> : m.body}
                 </p>
+                {loadFailed && <SummaryError retry={refresh} stale={!!d} />}
                 {d && group ? (
                   <Detail
+                    updating={
+                      running === "triage" || running === "triage/" + m.id
+                    }
                     {...{
                       d,
                       group,
@@ -546,9 +639,7 @@ function App() {
                     }}
                   />
                 ) : (
-                  <div className="skeleton" role="status">
-                    {message || "Loading deal summary…"}
-                  </div>
+                  !loadFailed && <DealSummarySkeleton />
                 )}
               </div>
             </article>
@@ -566,7 +657,7 @@ function App() {
               : model || "Local inbox"}
           </>
         )}
-        <span role="status">{message}</span>
+        <span role="status">{tab && notice ? notice.text : message}</span>
         <div className="grow" />
         <span className="hints">
           <kbd>J</kbd>

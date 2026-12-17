@@ -18,7 +18,7 @@ const shot = async (name) => {
   await page.screenshot({ path: "output/playwright/" + name + ".png" });
 };
 await page.goto("http://127.0.0.1:5173");
-await page.waitForSelector(".analysis");
+await page.waitForSelector(".summary-ready");
 await page.addScriptTag({
   path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
 });
@@ -107,9 +107,11 @@ let processed = false;
 await page.route("**/api/inbox", async (route) => {
   const res = await route.fetch();
   const body = await res.json();
-  body.inputs.find((x) => x.m.id === "E-12").version = processed
-    ? 1
-    : undefined;
+  const snapMeal = body.inputs.find((x) => x.m.id === "E-12");
+  snapMeal.version = processed ? 1 : undefined;
+  // Pin the overlapping passages and focus order for both local and model runs.
+  snapMeal.raw.quotes.contact = "Riya";
+  snapMeal.raw.quotes.request = "we need 1 Instagram reel";
   await route.fulfill({ json: body });
 });
 await page.route("**/api/triage/E-12", (route) => {
@@ -368,7 +370,7 @@ await page.unroute("**/api/inbox");
 await page.unroute("**/api/triage/E-12");
 await page.setViewportSize({ width: 512, height: 384 });
 await page.reload();
-await page.waitForSelector(".analysis");
+await page.waitForSelector(".summary-ready");
 await shot("zoom-200");
 assert(await page.locator(".scroll").evaluate((x) => x.clientHeight >= 120));
 await page.locator(".row.chosen").click();
@@ -382,5 +384,88 @@ assert(
     ].every((x) => x.scrollWidth <= x.clientWidth + 1),
   ),
 );
+// Keep the email readable while its summary loads, fails, and recovers.
+await page.setViewportSize({ width: 1440, height: 900 });
+const pendingInbox = Promise.withResolvers();
+await page.route(
+  "**/api/inbox",
+  async (route) => {
+    await pendingInbox.promise;
+    await route.fulfill({ body: "invalid response" });
+  },
+  { times: 1 },
+);
+await page.reload();
+await page.locator(".summary-placeholder").waitFor();
+assert(await page.locator(".body").isVisible());
+assert.equal(await page.locator(".triage-notice").count(), 0);
+await shot("loading-summary");
+pendingInbox.resolve();
+await page.locator(".summary-error").waitFor();
+assert.equal(await page.locator(".summary-placeholder").count(), 0);
+await page.getByRole("button", { name: "Retry" }).click();
+await field("amount").waitFor();
+
+const rerun = Promise.withResolvers();
+const result = {
+  running: false,
+  done: 15,
+  total: 15,
+  cached: 0,
+  review: 0,
+  calls: 0,
+};
+await page.route("**/api/triage/E-11", async (route) => {
+  await rerun.promise;
+  await route.fulfill({ json: { ...result, done: 1, total: 1 } });
+});
+await page.getByRole("button", { name: "Rerun email" }).click();
+await page.getByText("Updating", { exact: true }).waitFor();
+assert(await field("amount").isVisible());
+await key("j");
+assert.equal(await page.locator(".summary-progress").count(), 0);
+rerun.resolve();
+
+const run = page.locator(".triage-action button");
+const notice = page.locator(".triage-notice");
+const firstRun = Promise.withResolvers();
+await page.route("**/api/triage", async (route) => {
+  await firstRun.promise;
+  await route.fulfill({ json: result });
+});
+const before = await run.boundingBox();
+await run.click();
+await page.getByText("Running…", { exact: true }).waitFor();
+assert.deepEqual(await run.boundingBox(), before);
+assert(await page.locator(".summary-progress").isVisible());
+firstRun.resolve();
+await notice.filter({ hasText: "Triage complete." }).waitFor();
+result.cached = result.total;
+await run.click();
+await notice.filter({ hasText: "Triage has already been run." }).waitFor();
+await shot("triage-cached");
+await page.setViewportSize({ width: 390, height: 800 });
+await key("r");
+await notice.filter({ hasText: "already been run" }).waitFor();
+const box = await notice.boundingBox();
+assert(box.x >= 0 && box.x + box.width <= 390);
+assert.equal(await notice.count(), 1);
+await notice.waitFor({ state: "detached" });
+result.cached--;
+await key("Control+k");
+await page.locator("[cmdk-item]").filter({ hasText: "Run triage" }).click();
+await notice.filter({ hasText: "1 new email processed." }).waitFor();
+await page.route(
+  "**/api/inbox",
+  (route) => route.fulfill({ body: "invalid response" }),
+  { times: 1 },
+);
+result.error = "Triage failed.";
+await run.click();
+await notice.filter({ hasText: "Triage failed. Try again." }).waitFor();
+await page.locator(".summary-error").waitFor();
+assert(await page.locator(".summary-ready").isVisible());
+await page.getByRole("button", { name: "Retry" }).click();
+await page.locator(".summary-error").waitFor({ state: "detached" });
 await browser.close();
 assert.deepEqual(errors, []);
