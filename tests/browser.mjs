@@ -103,9 +103,26 @@ await shot("needs-review");
 await page.unroute("**/api/inbox");
 await page.setViewportSize({ width: 1440, height: 1100 });
 await page.emulateMedia({ reducedMotion: "no-preference" });
+let processed = false;
+await page.route("**/api/inbox", async (route) => {
+  const res = await route.fetch();
+  const body = await res.json();
+  body.inputs.find((x) => x.m.id === "E-12").version = processed
+    ? 1
+    : undefined;
+  await route.fulfill({ json: body });
+});
+await page.route("**/api/triage/E-12", (route) => {
+  processed = true;
+  return route.fulfill({
+    json: { running: false, done: 1, cached: 0, review: 0, calls: 0 },
+  });
+});
 await page.reload();
 // E-12 has overlapping deliverables and requested-action quotes.
-await page.locator(".row").filter({ hasText: "Reel needed ASAP" }).click();
+const openSnapMeal = () =>
+  page.locator(".row").filter({ hasText: "Reel needed ASAP" }).click();
+await openSnapMeal();
 const pane = page.locator("article");
 const field = (name) => page.locator(`#fact-${name}`);
 const passage = (name) => pane.locator(`[data-source~="${name}"]`);
@@ -151,6 +168,44 @@ await field("amount").evaluate((row) => {
 });
 await page.waitForTimeout(130);
 assert.equal(await pane.locator(".source-tint").count(), 0);
+const colors = (span) => {
+  const { backgroundColor, textDecorationColor } = getComputedStyle(span);
+  return [backgroundColor, textDecorationColor];
+};
+const transparent = "rgba(0, 0, 0, 0)";
+const amount = passage("amount");
+const underlineColor = (strength) =>
+  amount.evaluate((span, percent) => {
+    const probe = document.createElement("span");
+    probe.style.color = `color-mix(in srgb, var(--green) ${percent}%, transparent)`;
+    span.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, strength);
+const restingColors = async () => [transparent, await underlineColor(60)];
+const finishTransitions = (locator) =>
+  locator.evaluate((e) =>
+    Promise.all(
+      e.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    ),
+  );
+
+assert.deepEqual(await amount.evaluate(colors), [transparent, transparent]);
+await page.getByRole("button", { name: "Rerun email", exact: true }).click();
+await page.locator("article.processed-evidence").waitFor();
+await finishTransitions(amount);
+assert.deepEqual(await amount.evaluate(colors), await restingColors());
+await page.reload();
+await openSnapMeal();
+await amount.waitFor();
+assert.equal(
+  await pane
+    .locator(".body")
+    .evaluate((e) => getComputedStyle(e).textDecorationLine),
+  "none",
+);
+
 await pane.evaluate((e) => {
   e.addEventListener("transitionrun", (event) => {
     if (window.evidenceTransitions && event.target.matches(".evidence")) {
@@ -163,12 +218,6 @@ await pane.evaluate((e) => {
     }
   });
 });
-const colors = (span) => {
-  const { backgroundColor, textDecorationColor } = getComputedStyle(span);
-  return [backgroundColor, textDecorationColor];
-};
-const transparent = ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"];
-const amount = passage("amount");
 for (const theme of ["light", "dark"]) {
   if (
     (await page
@@ -178,12 +227,11 @@ for (const theme of ["light", "dark"]) {
   ) {
     await key("t");
   }
-  assert.deepEqual(await amount.evaluate(colors), transparent);
+  await finishTransitions(pane);
+  assert.deepEqual(await amount.evaluate(colors), await restingColors());
   await field("amount").hover();
   await tinted("amount").waitFor();
-  await amount.evaluate((span) =>
-    Promise.all(span.getAnimations().map((animation) => animation.finished)),
-  );
+  await finishTransitions(amount);
   assert.equal(await pane.evaluate((e) => e.scrollTop), 0);
   const shown = await amount.evaluate((span) => {
     const style = getComputedStyle(span);
@@ -194,15 +242,12 @@ for (const theme of ["light", "dark"]) {
       style.textDecorationColor,
     ];
   });
-  const originalColor = await amount.evaluate((span) => {
-    const probe = document.createElement("span");
-    probe.style.color = "color-mix(in srgb, var(--green) 60%, transparent)";
-    span.append(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  });
-  assert.deepEqual(shown, ["underline", "dotted", "4px", originalColor]);
+  assert.deepEqual(shown, [
+    "underline",
+    "dotted",
+    "4px",
+    await underlineColor(85),
+  ]);
 
   await page.evaluate(() => {
     window.evidenceTransitions = [];
@@ -230,15 +275,11 @@ for (const theme of ["light", "dark"]) {
       Math.min(...transitions.map((event) => event.start)) <=
       17,
   );
-  await pane.evaluate((e) =>
-    Promise.all(
-      e.getAnimations({ subtree: true }).map((animation) => animation.finished),
-    ),
-  );
-  assert.deepEqual(await amount.evaluate(colors), transparent);
+  await finishTransitions(pane);
+  assert.deepEqual(await amount.evaluate(colors), await restingColors());
   assert(
     (await tinted("request").first().evaluate(colors)).every(
-      (color) => !transparent.includes(color),
+      (color) => color !== transparent,
     ),
   );
   if (theme === "light") {
@@ -309,7 +350,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   if (reducedMotion === "reduce") {
     assert(
       (await tinted("amount").evaluate(colors)).every(
-        (color) => !transparent.includes(color),
+        (color) => color !== transparent,
       ),
     );
     assert.equal(
@@ -320,9 +361,11 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     );
     await page.mouse.move(1, 1);
     await tinted("amount").waitFor({ state: "detached" });
-    assert.deepEqual(await amount.evaluate(colors), transparent);
+    assert.deepEqual(await amount.evaluate(colors), await restingColors());
   }
 }
+await page.unroute("**/api/inbox");
+await page.unroute("**/api/triage/E-12");
 await page.setViewportSize({ width: 512, height: 384 });
 await page.reload();
 await page.waitForSelector(".analysis");

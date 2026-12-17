@@ -158,14 +158,16 @@ function App() {
       }
       tell(
         p.error ||
-          p.done +
-            " processed · " +
-            p.cached +
-            " cached · " +
-            p.review +
-            " for review · " +
-            p.calls +
-            " API calls",
+          (import.meta.env.VITE_BROWSER_INBOX
+            ? ""
+            : p.done +
+              " processed · " +
+              p.cached +
+              " cached · " +
+              p.review +
+              " for review · " +
+              p.calls +
+              " API calls"),
       );
       await refresh();
     } catch {
@@ -461,7 +463,11 @@ function App() {
             </div>
           </section>
           {m && (
-            <article key={m.id} ref={article}>
+            <article
+              key={m.id}
+              ref={article}
+              className={d?.version ? "processed-evidence" : undefined}
+            >
               <div className="controls">
                 <Mail />
                 {m.id}
@@ -550,12 +556,16 @@ function App() {
         </main>
       )}
       <footer>
-        <span className="dot" />
-        {inputs.some((x) => !x.version)
-          ? model === "Local rules"
-            ? "Local preview"
-            : "Preview · " + model
-          : model || "Local inbox"}
+        {!import.meta.env.VITE_BROWSER_INBOX && (
+          <>
+            <span className="dot" />
+            {inputs.some((x) => !x.version)
+              ? model === "Local rules"
+                ? "Local preview"
+                : "Preview · " + model
+              : model || "Local inbox"}
+          </>
+        )}
         <span role="status">{message}</span>
         <div className="grow" />
         <span className="hints">

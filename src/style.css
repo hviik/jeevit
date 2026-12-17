@@ -469,6 +469,12 @@ select.outlineBtn {
   text-decoration-color: color-mix(in srgb, var(--green) 60%, transparent);
   transition-duration: 180ms;
 }
+.processed-evidence .evidence {
+  text-decoration-color: color-mix(in srgb, var(--green) 60%, transparent);
+}
+.processed-evidence .evidence.source-tint {
+  text-decoration-color: color-mix(in srgb, var(--green) 85%, transparent);
+}
 .unverified,
 .fact-origin {
   margin-inline-start: 4px;
