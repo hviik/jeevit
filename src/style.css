@@ -458,10 +458,15 @@ select.outlineBtn {
 }
 .evidence {
   background-color: transparent;
-  transition: background-color 250ms ease-out;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 4px;
+  transition-property: background-color, text-decoration-color;
+  transition-duration: 250ms;
+  transition-timing-function: ease-out;
 }
 .evidence.source-tint {
   background-color: color-mix(in srgb, var(--green) 16%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--green) 60%, transparent);
   transition-duration: 180ms;
 }
 .unverified,

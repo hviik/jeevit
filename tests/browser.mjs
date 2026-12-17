@@ -151,63 +151,110 @@ await field("amount").evaluate((row) => {
 });
 await page.waitForTimeout(130);
 assert.equal(await pane.locator(".source-tint").count(), 0);
-await field("amount").hover();
-await tinted("amount").waitFor();
-await passage("amount").evaluate((span) =>
-  Promise.all(span.getAnimations().map((animation) => animation.finished)),
-);
-assert.equal(await pane.evaluate((e) => e.scrollTop), 0);
-
 await pane.evaluate((e) => {
-  window.evidenceTransitions = [];
   e.addEventListener("transitionrun", (event) => {
-    if (event.target.matches(".evidence")) {
+    if (window.evidenceTransitions && event.target.matches(".evidence")) {
       window.evidenceTransitions.push({
         source: event.target.dataset.source,
         property: event.propertyName,
         duration: getComputedStyle(event.target).transitionDuration,
+        start: event.timeStamp,
       });
     }
   });
 });
-await field("request").hover();
-assert.equal(await tinted("amount").count(), 1);
-await tinted("request").first().waitFor();
-await page.waitForFunction(() => window.evidenceTransitions.length >= 3);
-const transitions = await page.evaluate(() => window.evidenceTransitions);
-assert.deepEqual(
-  new Set(transitions.map(({ property }) => property)),
-  new Set(["background-color"]),
-);
-assert(
-  transitions.some(
-    ({ source, duration }) => source === "amount" && duration === "0.25s",
-  ),
-);
-assert(
-  transitions.some(
-    ({ source, duration }) => source === "request" && duration === "0.18s",
-  ),
-);
-await pane.evaluate((e) =>
-  Promise.all(
-    e.getAnimations({ subtree: true }).map((animation) => animation.finished),
-  ),
-);
+const colors = (span) => {
+  const { backgroundColor, textDecorationColor } = getComputedStyle(span);
+  return [backgroundColor, textDecorationColor];
+};
+const transparent = ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"];
+const amount = passage("amount");
+for (const theme of ["light", "dark"]) {
+  if (
+    (await page
+      .locator("html")
+      .evaluate((html) => html.classList.contains("dark"))) !==
+    (theme === "dark")
+  ) {
+    await key("t");
+  }
+  assert.deepEqual(await amount.evaluate(colors), transparent);
+  await field("amount").hover();
+  await tinted("amount").waitFor();
+  await amount.evaluate((span) =>
+    Promise.all(span.getAnimations().map((animation) => animation.finished)),
+  );
+  assert.equal(await pane.evaluate((e) => e.scrollTop), 0);
+  const shown = await amount.evaluate((span) => {
+    const style = getComputedStyle(span);
+    return [
+      style.textDecorationLine,
+      style.textDecorationStyle,
+      style.textUnderlineOffset,
+      style.textDecorationColor,
+    ];
+  });
+  const originalColor = await amount.evaluate((span) => {
+    const probe = document.createElement("span");
+    probe.style.color = "color-mix(in srgb, var(--green) 60%, transparent)";
+    span.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  assert.deepEqual(shown, ["underline", "dotted", "4px", originalColor]);
+
+  await page.evaluate(() => {
+    window.evidenceTransitions = [];
+  });
+  await field("request").hover();
+  assert.equal(await tinted("amount").count(), 1);
+  await tinted("request").first().waitFor();
+  await page.waitForFunction(() => window.evidenceTransitions.length >= 6);
+  const transitions = await page.evaluate(() => {
+    const events = window.evidenceTransitions;
+    window.evidenceTransitions = null;
+    return events;
+  });
+  const properties = ["background-color", "text-decoration-color"];
+  for (const [source, duration] of [
+    ["amount", "0.25s"],
+    ["request", "0.18s"],
+  ]) {
+    const events = transitions.filter((event) => event.source === source);
+    assert.deepEqual(events.map((event) => event.property).sort(), properties);
+    assert(events.every((event) => event.duration === duration));
+  }
+  assert(
+    Math.max(...transitions.map((event) => event.start)) -
+      Math.min(...transitions.map((event) => event.start)) <=
+      17,
+  );
+  await pane.evaluate((e) =>
+    Promise.all(
+      e.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    ),
+  );
+  assert.deepEqual(await amount.evaluate(colors), transparent);
+  assert(
+    (await tinted("request").first().evaluate(colors)).every(
+      (color) => !transparent.includes(color),
+    ),
+  );
+  if (theme === "light") {
+    await page.mouse.move(1, 1);
+    await tinted("request").first().waitFor({ state: "detached" });
+  }
+}
 await field("deliverables").hover();
 const shared = pane.locator(
   '[data-source~="request"][data-source~="deliverables"]',
 );
-const sharedColor = await shared.evaluate(
-  (span) => getComputedStyle(span).backgroundColor,
-);
+const sharedColors = await shared.evaluate(colors);
 await page.waitForFunction(
   () => !document.querySelector('.source-tint[data-source="request"]'),
 );
-assert.equal(
-  await shared.evaluate((span) => getComputedStyle(span).backgroundColor),
-  sharedColor,
-);
+assert.deepEqual(await shared.evaluate(colors), sharedColors);
 assert.equal(await shared.evaluate((span) => span.getAnimations().length), 0);
 await page.mouse.move(1, 1);
 await field("contact").focus();
@@ -260,12 +307,20 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
   assert.equal(await pane.locator(".source-tint").count(), 1);
   assert.equal(await tinted("amount").count(), 1);
   if (reducedMotion === "reduce") {
+    assert(
+      (await tinted("amount").evaluate(colors)).every(
+        (color) => !transparent.includes(color),
+      ),
+    );
     assert.equal(
       await tinted("amount").evaluate(
         (span) => getComputedStyle(span).transitionProperty,
       ),
       "none",
     );
+    await page.mouse.move(1, 1);
+    await tinted("amount").waitFor({ state: "detached" });
+    assert.deepEqual(await amount.evaluate(colors), transparent);
   }
 }
 await page.setViewportSize({ width: 512, height: 384 });
