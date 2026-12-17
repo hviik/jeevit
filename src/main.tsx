@@ -46,6 +46,7 @@ import { useMemo } from "react";
 import {
   CalendarCheck,
   ChartColumn,
+  Check,
   RefreshCw,
   Command as Cmd,
   CircleCheck,
@@ -66,7 +67,7 @@ import { Today, Evaluation, type Report } from "./Views";
 import type { Store } from "../server/store";
 const tabs = ["Inbox", "Today", "Evaluation"];
 const icons = [Inbox, CalendarCheck, ChartColumn];
-type TriageNotice = { text: string; error?: boolean };
+type TriageNotice = { text: string; error?: boolean; emailId?: string };
 function triageResult({
   done,
   total,
@@ -155,6 +156,18 @@ function App() {
     i = list.indexOf(m);
   const group = groups.find((g) => g.some((d) => d.m.id === m?.id)),
     d = group?.find((d) => d.m.id === m.id);
+  const rerunning = running === "triage/" + m?.id;
+  const rerunNotice =
+    notice?.emailId && notice.emailId === m?.id ? notice : null;
+  const feedback = notice && (
+    <div
+      key={notice.id}
+      className={"triage-notice" + (notice.error ? " failed" : "")}
+    >
+      {notice.error ? <CircleAlert /> : <CircleCheck />}
+      {notice.text}
+    </div>
+  );
   const activeSource = useEvidence(article, !tab && !editing ? d : undefined);
   const move = (n: number) => list[i + n] && select(list[i + n].id);
   function open(id: string) {
@@ -171,8 +184,9 @@ function App() {
   async function refresh() {
     const id = ++refreshId.current;
     setLoadFailed(false);
+    let data: { inputs: Input[]; model: string };
     try {
-      const data = await api<{ inputs: Input[]; model: string }>("inbox");
+      data = await api("inbox");
       if (id !== refreshId.current) return;
       setInputs(data.inputs);
       setModel(data.model);
@@ -189,9 +203,11 @@ function App() {
         if (id === refreshId.current) tell("Could not load evaluation.");
       },
     );
+    return data.inputs;
   }
   async function run(route = "triage", resume = false) {
     if (busy) return;
+    const emailId = route.split("/")[1];
     setBusy(true);
     if (!resume) {
       setNotice(null);
@@ -228,8 +244,23 @@ function App() {
               p.calls +
               " API calls"),
       );
-      await refresh();
+      const updated = await refresh();
+      if (emailId) {
+        const result = updated?.find((item) => item.m.id === emailId);
+        if (
+          p.error ||
+          p.done !== 1 ||
+          !result?.version ||
+          result.version === d?.version
+        )
+          notify({ emailId, text: "Refresh failed. Try again.", error: true });
+        else if (result.review)
+          notify({ emailId, text: "Analysis needs review.", error: true });
+        else notify({ emailId, text: "Analysis refreshed." });
+      }
     } catch {
+      if (emailId)
+        notify({ emailId, text: "Refresh failed. Try again.", error: true });
       if (route === "triage")
         notify({ text: "Couldn’t check triage. Try again.", error: true });
       tell("Could not check triage. Reload to check progress.");
@@ -461,17 +492,7 @@ function App() {
                   )}
                 </button>
                 <div role="status" aria-atomic="true">
-                  {notice && (
-                    <div
-                      key={notice.id}
-                      className={
-                        "triage-notice" + (notice.error ? " failed" : "")
-                      }
-                    >
-                      {notice.error ? <CircleAlert /> : <CircleCheck />}
-                      {notice.text}
-                    </div>
-                  )}
+                  {!notice?.emailId && feedback}
                 </div>
               </div>
             </div>
@@ -571,13 +592,26 @@ function App() {
                   text="Copy email"
                   value={`From: ${m.from}\nSubject: ${m.subject}\nDate: ${m.received_at}\n\n${m.body}`}
                 />
-                <button
-                  aria-label="Rerun email"
-                  disabled={busy}
-                  onClick={() => run("triage/" + m.id)}
-                >
-                  <RefreshCw />
-                </button>
+                <div className="rerun-action">
+                  <button
+                    aria-label="Rerun email"
+                    title="Refresh email analysis (Shift+R)"
+                    aria-busy={rerunning}
+                    disabled={busy}
+                    onClick={() => run("triage/" + m.id)}
+                  >
+                    {rerunning ? (
+                      <RefreshCw className="spinner" />
+                    ) : rerunNotice && !rerunNotice.error ? (
+                      <Check className="rerun-done" />
+                    ) : (
+                      <RefreshCw />
+                    )}
+                  </button>
+                  <div role="status" aria-atomic="true">
+                    {rerunNotice && feedback}
+                  </div>
+                </div>
                 {i + 1} of {list.length}
                 <button
                   disabled={!i}
@@ -626,9 +660,7 @@ function App() {
                 {loadFailed && <SummaryError retry={refresh} stale={!!d} />}
                 {d && group ? (
                   <Detail
-                    updating={
-                      running === "triage" || running === "triage/" + m.id
-                    }
+                    updating={running === "triage" || rerunning}
                     {...{
                       d,
                       group,
@@ -657,7 +689,9 @@ function App() {
               : model || "Local inbox"}
           </>
         )}
-        <span role="status">{tab && notice ? notice.text : message}</span>
+        <span role="status">
+          {tab && notice && !notice.emailId ? notice.text : message}
+        </span>
         <div className="grow" />
         <span className="hints">
           <kbd>J</kbd>

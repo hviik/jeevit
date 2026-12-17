@@ -147,14 +147,26 @@ main {
   container-type: inline-size;
   padding: 22px 26px 16px;
 }
-.triage-action {
+.triage-action,
+.rerun-action {
   position: relative;
 }
 .triage-action .primary {
   width: 118px;
 }
-.triage-action [aria-busy="true"] {
+.triage-action [aria-busy="true"],
+.rerun-action [aria-busy="true"] {
   opacity: 1;
+}
+.rerun-action .spinner,
+.rerun-done {
+  color: var(--green);
+}
+.rerun-action .triage-notice {
+  top: calc(100% + 6px);
+  padding: 5px 10px;
+  font-family: "Geist Variable", sans-serif;
+  line-height: 1.5;
 }
 .triage-notice,
 .summary-error {
@@ -903,9 +915,17 @@ th:first-child {
     display: none;
   }
   .controls {
+    position: relative;
     flex-wrap: wrap;
     height: auto;
     padding-block: 6px;
+  }
+  .rerun-action {
+    position: static;
+  }
+  .rerun-action .triage-notice {
+    top: 100%;
+    right: 14px;
   }
   .deal {
     padding: 10px;

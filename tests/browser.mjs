@@ -196,6 +196,11 @@ const finishTransitions = (locator) =>
 assert.deepEqual(await amount.evaluate(colors), [transparent, transparent]);
 await page.getByRole("button", { name: "Rerun email", exact: true }).click();
 await page.locator("article.processed-evidence").waitFor();
+const refreshStatus = pane.locator(
+  ".rerun-action [role=status] .triage-notice",
+);
+await refreshStatus.filter({ hasText: "Analysis refreshed." }).waitFor();
+assert.equal(await page.locator(".triage-action .triage-notice").count(), 0);
 await finishTransitions(amount);
 assert.deepEqual(await amount.evaluate(colors), await restingColors());
 await page.reload();
@@ -421,10 +426,18 @@ await page.route("**/api/triage/E-11", async (route) => {
 });
 await page.getByRole("button", { name: "Rerun email" }).click();
 await page.getByText("Updating", { exact: true }).waitFor();
+assert(await pane.locator(".rerun-action .spinner").isVisible());
 assert(await field("amount").isVisible());
 await key("j");
 assert.equal(await page.locator(".summary-progress").count(), 0);
 rerun.resolve();
+await page.waitForSelector(".rerun-action button:enabled");
+assert.equal(await refreshStatus.count(), 0);
+await page.route("**/api/triage/E-10", (route) =>
+  route.fulfill({ body: "invalid response" }),
+);
+await key("Shift+R");
+await refreshStatus.filter({ hasText: "Refresh failed. Try again." }).waitFor();
 
 const run = page.locator(".triage-action button");
 const notice = page.locator(".triage-notice");
