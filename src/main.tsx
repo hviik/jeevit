@@ -58,11 +58,13 @@ import { profile, labels, pretty, category, type Patch } from "../shared/terms";
 import { Detail, Evidence } from "./Detail";
 import { useEvidence } from "./useEvidence";
 import { CopyEmail } from "./CopyEmail";
+import { browserInbox } from "./browserInbox";
 import { Today, Evaluation, type Report } from "./Views";
 import type { Store } from "../server/store";
 const tabs = ["Inbox", "Today", "Evaluation"];
 const icons = [Inbox, CalendarCheck, ChartColumn];
 async function api<T>(route: string, body?: object): Promise<T> {
+  if (import.meta.env.VITE_BROWSER_INBOX) return browserInbox(route, body) as T;
   const res = await fetch(
     "/api/" + route,
     body

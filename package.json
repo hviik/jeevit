@@ -6,6 +6,7 @@
     "test:browser": "node tests/browser.mjs",
     "dev": "concurrently -k \"tsx watch server/http.ts\" \"vite --host 127.0.0.1 --strictPort\"",
     "build": "tsc --noEmit && vite build",
+    "build:hosted": "tsc --noEmit && vite build --mode hosted",
     "test": "tsx --test tests/*.test.ts",
     "triage": "tsx server/cli.ts triage",
     "eval": "tsx server/cli.ts eval"
