@@ -456,40 +456,16 @@ select.outlineBtn {
 .dark .danger {
   color: #ffa69b;
 }
-.sources-visible .evidence {
-  text-decoration: underline dotted
-    color-mix(in srgb, var(--green) 60%, transparent);
-  text-underline-offset: 4px;
+.evidence {
+  background-color: transparent;
+  transition: background-color 250ms ease-out;
 }
-.source-tint {
+.evidence.source-tint {
   background-color: color-mix(in srgb, var(--green) 16%, transparent);
+  transition-duration: 180ms;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .source-tint {
-    animation: source-fade 1.2s ease-out both;
-  }
-}
-@keyframes source-fade {
-  from {
-    background-color: color-mix(in srgb, var(--green) 16%, transparent);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-.source-control {
-  color: var(--muted);
-  padding: 0;
-  min-height: 26px;
-}
-.source-control svg.lucide {
-  width: 13px;
-  height: 13px;
-}
-.source-control:hover:not(:disabled) {
-  background: transparent;
-}
-.unverified {
+.unverified,
+.fact-origin {
   margin-inline-start: 4px;
 }
 .sender-address {
@@ -560,9 +536,6 @@ summary,
 small {
   color: var(--muted);
   font-weight: 400;
-}
-.fact {
-  grid-template-columns: 28% minmax(0, 1fr) 26px;
 }
 .fact strong {
   font-weight: 500;

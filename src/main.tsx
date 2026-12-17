@@ -54,15 +54,9 @@ import {
 import { Command } from "cmdk";
 import * as Dialog from "@radix-ui/react-dialog";
 import { deals, type Input } from "../shared/deals";
-import {
-  profile,
-  labels,
-  pretty,
-  category,
-  type Key,
-  type Patch,
-} from "../shared/terms";
+import { profile, labels, pretty, category, type Patch } from "../shared/terms";
 import { Detail, Evidence } from "./Detail";
+import { useEvidence } from "./useEvidence";
 import { CopyEmail } from "./CopyEmail";
 import { Today, Evaluation, type Report } from "./Views";
 import type { Store } from "../server/store";
@@ -96,16 +90,9 @@ function App() {
     [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false),
     [message, tell] = useState(""),
-    [editing, edit] = useState(false),
-    [sourcesVisible, setSourcesVisible] = useState(false),
-    [sourceRequest, setSourceRequest] = useState<{
-      id: string;
-      key: Key;
-    } | null>(null),
-    [activeSource, setActiveSource] = useState<{ id: string; key: Key } | null>(
-      null,
-    );
+    [editing, edit] = useState(false);
   const input = useRef<HTMLInputElement>(null),
+    article = useRef<HTMLElement>(null),
     prior = useRef<HTMLElement | null>(null);
   const today = live
     ? new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" })
@@ -130,6 +117,7 @@ function App() {
     i = list.indexOf(m);
   const group = groups.find((g) => g.some((d) => d.m.id === m?.id)),
     d = group?.find((d) => d.m.id === m.id);
+  const activeSource = useEvidence(article, !tab && !editing ? d : undefined);
   const move = (n: number) => list[i + n] && select(list[i + n].id);
   function open(id: string) {
     view(0);
@@ -142,36 +130,6 @@ function App() {
       40,
     );
   }
-  function showSource(id: string, key: Key) {
-    if (id !== m?.id) {
-      choose("");
-      query("");
-      select(id);
-    }
-    setSourceRequest({ id, key });
-  }
-  useEffect(() => {
-    if (!sourceRequest || m?.id !== sourceRequest.id) return;
-    const passage = document.querySelector<HTMLElement>(
-      `article [data-source~="${sourceRequest.key}"]`,
-    );
-    if (!passage) return;
-    const reducedMotion = matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    setActiveSource(null);
-    passage.scrollIntoView({
-      block: "center",
-      behavior: reducedMotion ? "instant" : "smooth",
-    });
-    const frame = requestAnimationFrame(() => setActiveSource(sourceRequest));
-    const timer = window.setTimeout(() => setActiveSource(null), 1250);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      setActiveSource(null);
-    };
-  }, [sourceRequest, m?.id]);
   async function refresh() {
     try {
       const data = await api<{ inputs: Input[]; model: string }>("inbox");
@@ -501,10 +459,7 @@ function App() {
             </div>
           </section>
           {m && (
-            <article
-              key={m.id}
-              className={sourcesVisible ? "sources-visible" : undefined}
-            >
+            <article key={m.id} ref={article}>
               <div className="controls">
                 <Mail />
                 {m.id}
@@ -514,12 +469,6 @@ function App() {
                   </span>
                 )}
                 <div className="grow" />
-                <button
-                  aria-pressed={sourcesVisible}
-                  onClick={() => setSourcesVisible(!sourcesVisible)}
-                >
-                  Show sources
-                </button>
                 <CopyEmail
                   label="Copy email"
                   text="Copy email"
@@ -551,13 +500,7 @@ function App() {
               <div className="paper">
                 <h2>
                   {d ? (
-                    <Evidence
-                      subject
-                      d={d}
-                      active={
-                        activeSource?.id === m.id ? activeSource.key : undefined
-                      }
-                    />
+                    <Evidence subject d={d} active={activeSource} />
                   ) : (
                     m.subject
                   )}
@@ -581,23 +524,13 @@ function App() {
                   </time>
                 </div>
                 <p className="body">
-                  {d ? (
-                    <Evidence
-                      d={d}
-                      active={
-                        activeSource?.id === m.id ? activeSource.key : undefined
-                      }
-                    />
-                  ) : (
-                    m.body
-                  )}
+                  {d ? <Evidence d={d} active={activeSource} /> : m.body}
                 </p>
                 {d && group ? (
                   <Detail
                     {...{
                       d,
                       group,
-                      showSource,
                       open,
                       save,
                       editing,

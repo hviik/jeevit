@@ -101,15 +101,181 @@ await page.reload();
 await page.getByText(/Invalid response format/).waitFor();
 await shot("needs-review");
 await page.unroute("**/api/inbox");
+await page.setViewportSize({ width: 1440, height: 1100 });
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.reload();
+// E-12 has overlapping deliverables and requested-action quotes.
+await page.locator(".row").filter({ hasText: "Reel needed ASAP" }).click();
+const pane = page.locator("article");
+const field = (name) => page.locator(`#fact-${name}`);
+const passage = (name) => pane.locator(`[data-source~="${name}"]`);
+const tinted = (name) => pane.locator(`.source-tint[data-source~="${name}"]`);
+await field("amount").waitFor();
+assert.match(await pane.locator(".controls").innerText(), /E-12/);
+assert.equal(
+  await page.getByRole("button", { name: "Show sources" }).count(),
+  0,
+);
+await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+const copies = [
+  [
+    "Copy email",
+    /^From: marketing@snapmeal\.in\nSubject: Reel needed ASAP\nDate: .+\n\nHi Riya,/,
+  ],
+  ["Copy sender email address", /^marketing@snapmeal\.in$/],
+];
+for (const [label, expected] of copies) {
+  const button = page.getByRole("button", { name: label, exact: true });
+  await button.click();
+  await button
+    .locator('[role="status"]')
+    .filter({ hasText: "Copied" })
+    .waitFor({ state: "attached" });
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(copied.replaceAll("\r\n", "\n"), expected);
+}
+
+// Send both positions in one browser task to keep the sweep under 100 ms.
+await field("amount").evaluate((row) => {
+  const { x, y } = row.getBoundingClientRect();
+  row.dispatchEvent(
+    new PointerEvent("pointermove", {
+      bubbles: true,
+      clientX: x + 5,
+      clientY: y + 5,
+    }),
+  );
+  document.body.dispatchEvent(
+    new PointerEvent("pointermove", { bubbles: true, clientX: 1, clientY: 1 }),
+  );
+});
+await page.waitForTimeout(130);
+assert.equal(await pane.locator(".source-tint").count(), 0);
+await field("amount").hover();
+await tinted("amount").waitFor();
+await passage("amount").evaluate((span) =>
+  Promise.all(span.getAnimations().map((animation) => animation.finished)),
+);
+assert.equal(await pane.evaluate((e) => e.scrollTop), 0);
+
+await pane.evaluate((e) => {
+  window.evidenceTransitions = [];
+  e.addEventListener("transitionrun", (event) => {
+    if (event.target.matches(".evidence")) {
+      window.evidenceTransitions.push({
+        source: event.target.dataset.source,
+        property: event.propertyName,
+        duration: getComputedStyle(event.target).transitionDuration,
+      });
+    }
+  });
+});
+await field("request").hover();
+assert.equal(await tinted("amount").count(), 1);
+await tinted("request").first().waitFor();
+await page.waitForFunction(() => window.evidenceTransitions.length >= 3);
+const transitions = await page.evaluate(() => window.evidenceTransitions);
+assert.deepEqual(
+  new Set(transitions.map(({ property }) => property)),
+  new Set(["background-color"]),
+);
+assert(
+  transitions.some(
+    ({ source, duration }) => source === "amount" && duration === "0.25s",
+  ),
+);
+assert(
+  transitions.some(
+    ({ source, duration }) => source === "request" && duration === "0.18s",
+  ),
+);
+await pane.evaluate((e) =>
+  Promise.all(
+    e.getAnimations({ subtree: true }).map((animation) => animation.finished),
+  ),
+);
+await field("deliverables").hover();
+const shared = pane.locator(
+  '[data-source~="request"][data-source~="deliverables"]',
+);
+const sharedColor = await shared.evaluate(
+  (span) => getComputedStyle(span).backgroundColor,
+);
+await page.waitForFunction(
+  () => !document.querySelector('.source-tint[data-source="request"]'),
+);
+assert.equal(
+  await shared.evaluate((span) => getComputedStyle(span).backgroundColor),
+  sharedColor,
+);
+assert.equal(await shared.evaluate((span) => span.getAnimations().length), 0);
+await page.mouse.move(1, 1);
+await field("contact").focus();
+await key("Tab");
+assert(await field("amount").evaluate((row) => row === document.activeElement));
+await tinted("amount").waitFor();
+await key("Escape");
+await tinted("amount").waitFor({ state: "detached" });
+
+await page.setViewportSize({ width: 1440, height: 510 });
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  await page.emulateMedia({ reducedMotion });
+  await page.mouse.move(1, 1);
+  const { from, to } = await passage("amount").evaluate((span) => {
+    const e = span.closest("article");
+    const rect = span.getBoundingClientRect();
+    const paneTop = e.getBoundingClientRect().top;
+    const top = rect.top - paneTop + e.scrollTop;
+    const bottom = top + rect.height;
+    const to = Math.max(
+      0,
+      Math.min(
+        (top + bottom - e.clientHeight) / 2,
+        e.scrollHeight - e.clientHeight,
+      ),
+    );
+    e.scrollTop = Math.ceil(bottom + 8);
+    const originalScroll = e.scrollTo;
+    e.scrollTo = function (options) {
+      originalScroll.call(this, options);
+      this.dataset.evidenceScroll = options.behavior;
+      this.dataset.immediateScrollTop = this.scrollTop;
+    };
+    return { from: e.scrollTop, to };
+  });
+  await field("amount").hover();
+  await tinted("amount").waitFor();
+  const expected = reducedMotion === "reduce" ? "instant" : "smooth";
+  assert.equal(await pane.getAttribute("data-evidence-scroll"), expected);
+  const immediate = Number(
+    await pane.getAttribute("data-immediate-scroll-top"),
+  );
+  assert(Math.abs(immediate - (expected === "instant" ? to : from)) <= 1);
+  await page.waitForFunction(
+    (target) =>
+      Math.abs(document.querySelector("article").scrollTop - target) <= 1,
+    to,
+  );
+  await page.waitForTimeout(130);
+  assert.equal(await pane.locator(".source-tint").count(), 1);
+  assert.equal(await tinted("amount").count(), 1);
+  if (reducedMotion === "reduce") {
+    assert.equal(
+      await tinted("amount").evaluate(
+        (span) => getComputedStyle(span).transitionProperty,
+      ),
+      "none",
+    );
+  }
+}
 await page.setViewportSize({ width: 512, height: 384 });
 await page.reload();
 await page.waitForSelector(".analysis");
 await shot("zoom-200");
 assert(await page.locator(".scroll").evaluate((x) => x.clientHeight >= 120));
 await page.locator(".row.chosen").click();
-await page.getByRole("button", { name: "Show cash fee in email" }).focus();
-await key("s");
-await page.locator('.source-tint[data-source~="amount"]').waitFor();
+await field("amount").focus();
+await tinted("amount").waitFor();
 assert(
   await page.evaluate(() =>
     [

@@ -8,7 +8,6 @@ import {
   History,
   ScanText,
   ArrowUpRight,
-  Quote,
 } from "lucide-react";
 import {
   keys,
@@ -45,8 +44,10 @@ export function Evidence({
   const offset = subject ? 0 : d.m.subject.length + 1;
   const spans = keys.flatMap((k) => {
     const f = d.facts[k];
-    if (!f || f.start < offset || f.end > offset + source.length) return [];
-    return [{ k, start: f.start - offset, end: f.end - offset }];
+    if (!f || f.start < 0) return [];
+    const start = Math.max(0, f.start - offset);
+    const end = Math.min(source.length, f.end - offset);
+    return start < end ? [{ k, start, end }] : [];
   });
   const cuts = [
     ...new Set([0, source.length, ...spans.flatMap((s) => [s.start, s.end])]),
@@ -189,7 +190,6 @@ function term(k: Key, f: Facts, d: Decision) {
 export function Detail({
   d,
   group,
-  showSource,
   open,
   save,
   editing,
@@ -197,7 +197,6 @@ export function Detail({
 }: {
   d: Decision;
   group: Decision[];
-  showSource: (id: string, key: Key) => void;
   open: (id: string) => void;
   save: (patch: Patch) => void;
   editing: boolean;
@@ -210,38 +209,24 @@ export function Detail({
     const fact = f[k];
     const unverified = d.unverified.includes(k) || (!!fact && fact.start < 0);
     if (!fact && !unverified) return null;
-    const canShow = fact && !unverified;
+    const current = fact?.id === d.m.id && !unverified;
     return (
-      <div key={k} id={"fact-" + k} className="fact">
+      <div
+        key={k}
+        id={"fact-" + k}
+        className="fact"
+        tabIndex={current ? 0 : undefined}
+        data-evidence-key={current ? k : undefined}
+      >
         <span>{titles[k]}</span>
         <strong>
           {term(k, f, d)}
           {fact?.edited ? " · edited" : ""}
           {unverified && <small className="unverified">Unverified</small>}
+          {fact && fact.id !== d.m.id && (
+            <small className="fact-origin">Source email {fact.id}</small>
+          )}
         </strong>
-        {canShow && (
-          <button
-            className="source-control"
-            type="button"
-            aria-label={`Show ${titles[k].toLowerCase()} in email`}
-            aria-keyshortcuts="S"
-            title="Show in email"
-            onClick={() => showSource(fact.id, k)}
-            onKeyDown={(event) => {
-              if (
-                event.key.toLowerCase() === "s" &&
-                !event.ctrlKey &&
-                !event.metaKey &&
-                !event.altKey
-              ) {
-                event.preventDefault();
-                showSource(fact.id, k);
-              }
-            }}
-          >
-            <Quote aria-hidden="true" />
-          </button>
-        )}
       </div>
     );
   });
