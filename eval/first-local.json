@@ -1,0 +1,92 @@
+{
+  "result": {
+    "total": 15,
+    "correct": 15,
+    "fields": 73,
+    "matched": 72,
+    "detected": 20,
+    "risks": 20,
+    "matrix": [
+      [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    ],
+    "misses": [
+      {
+        "id": "E-12",
+        "field": "reels",
+        "expected": 1,
+        "actual": 2
+      }
+    ],
+    "models": [
+      "Local rules"
+    ],
+    "versions": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  "stats": {
+    "running": false,
+    "done": 15,
+    "total": 15,
+    "cached": 0,
+    "calls": 0,
+    "input": 0,
+    "output": 0,
+    "ms": 162.42,
+    "review": 0,
+    "error": ""
+  }
+}

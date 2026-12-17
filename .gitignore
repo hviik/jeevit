@@ -1,0 +1,10 @@
+node_modules/
+.env*
+!.env.example
+dist/
+*.sqlite*
+.playwright-cli/
+*.log
+
+output/deals.json
+output/*.zip

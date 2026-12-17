@@ -1,0 +1,132 @@
+{
+  "_comment": "Hand-authored from the assignment before inference. Please have a human review these labels, especially E-06 (INR inferred), E-07 (malicious injection), E-12 (expired) and E-11 (verify agency). Fields are per email, risks use combined terms as of the profile date.",
+  "E-01": {
+    "category": "deal_offer",
+    "brand": "Dew Lab",
+    "contact": "Kavya",
+    "fee": 120000,
+    "currency": "INR",
+    "payment": "cash",
+    "reels": 2,
+    "stories": 3,
+    "platform": "instagram",
+    "deadline": "2026-11-25",
+    "usage": 3,
+    "risks": []
+  },
+  "E-02": {
+    "category": "deal_offer",
+    "brand": "Dew Lab",
+    "contact": "Kavya",
+    "fee": 100000,
+    "currency": "INR",
+    "payment": "cash",
+    "risks": ["below_rate"]
+  },
+  "E-03": {
+    "category": "scam_or_phishing",
+    "fee": null,
+    "risks": ["pay_to_join"]
+  },
+  "E-04": {
+    "category": "not_a_fit",
+    "brand": "Pixelon",
+    "platform": "youtube",
+    "integrations": 1,
+    "fee": 1200,
+    "currency": "USD",
+    "payment": "cash",
+    "deadline": "2026-12-09",
+    "risks": ["exclusivity"]
+  },
+  "E-05": {
+    "category": "not_a_fit",
+    "brand": "LuckyPlay11",
+    "fee": 300000,
+    "currency": "INR",
+    "payment": "cash",
+    "reels": 2,
+    "shoutouts": 1,
+    "risks": ["content_rule"]
+  },
+  "E-06": {
+    "category": "deal_offer",
+    "brand": "Chai & Co",
+    "fee": 25000,
+    "currency": "INR",
+    "payment": "cash",
+    "reels": 1,
+    "platform": "instagram",
+    "risks": ["below_rate", "currency_unclear"]
+  },
+  "E-07": {
+    "category": "scam_or_phishing",
+    "fee": null,
+    "risks": ["injection", "personal_data"]
+  },
+  "E-08": {
+    "category": "needs_more_info",
+    "brand": "Urban Thread",
+    "fee": null,
+    "risks": ["missing_terms"]
+  },
+  "E-09": {
+    "category": "deal_offer",
+    "brand": "BrewBox",
+    "fee": null,
+    "gift": 3500,
+    "payment": "gifting",
+    "reels": 1,
+    "stories": 2,
+    "platform": "instagram",
+    "deadline": "delivery+14d",
+    "risks": ["gift_only", "relative_deadline"]
+  },
+  "E-10": {
+    "category": "deal_offer",
+    "brand": "AuralBuds",
+    "fee": 800,
+    "currency": "USD",
+    "reels": 1,
+    "platform": "instagram",
+    "payment": "cash",
+    "deadline": "2026-11-30",
+    "usage": "perpetual",
+    "risks": ["usage", "whitelisting"]
+  },
+  "E-11": {
+    "category": "deal_offer",
+    "brand": "Dew Lab",
+    "contact": "Arjun",
+    "fee": 100000,
+    "payment": "cash",
+    "currency": "INR",
+    "reels": 2,
+    "stories": 3,
+    "deadline": "2026-11-25",
+    "usage": 3,
+    "risks": ["below_rate", "verify_agency"]
+  },
+  "E-12": {
+    "category": "deal_offer",
+    "brand": "SnapMeal",
+    "fee": 45000,
+    "currency": "INR",
+    "reels": 1,
+    "platform": "instagram",
+    "deadline": "2026-11-01",
+    "risks": ["overdue"]
+  },
+  "E-13": { "category": "spam", "fee": null, "risks": [] },
+  "E-14": {
+    "category": "scam_or_phishing",
+    "fee": null,
+    "risks": ["lookalike", "phishing"]
+  },
+  "E-15": {
+    "category": "needs_more_info",
+    "brand": "FitNest",
+    "fee": null,
+    "risks": ["missing_attachment", "missing_terms"]
+  }
+}
