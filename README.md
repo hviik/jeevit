@@ -1,33 +1,57 @@
-﻿# Jeevit Creator Inbox
+# Jeevit Creator Inbox
 
-[Live demo](https://jeevit.vercel.app) · [Daily brief](output/today.md) · [Assignment](TASK.md)
+[Live demo](https://jeevit.vercel.app) · [Evaluation report](https://jeevit.vercel.app/evals) · [Daily brief](output/today.md)
 
-Jeevit groups brand emails into deals, flags risky terms and drafts replies for review. It never sends email.
+Jeevit turns Riya’s 15 emails into a list of deals to review. It groups follow-ups, flags risky terms and drafts replies. Nothing gets sent automatically.
 
 ## Run locally
 
-Use Node.js 22.14 or newer.
+From a fresh clone, use Node.js 22.14 or newer.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the [inbox](http://127.0.0.1:5173) and select **Run triage**. To demo a fresh run, select **Reset**, confirm, then run triage again. Reset deletes results, corrections and saved evaluations from local SQLite or, in the hosted demo, this browser. Emails and drafts stay intact.
+Open the [inbox](http://127.0.0.1:5173) and click **Run triage**. No API key is required. The local app saves results in SQLite. The hosted demo runs the rules in your browser.
 
-Local rules work without a key. For Groq, copy `.env.example` to `.env`, set `GROQ_API_KEY` and `GROQ_MODEL`, then restart. Groq receives each uncached sender, subject and body to classify the email and extract quotes. Code verifies quotes and applies pricing and safety rules so untrusted email text cannot set policy.
+To try Groq, copy `.env.example` to `.env`, set `GROQ_API_KEY` and restart. Set `GROQ_MODEL=openai/gpt-oss-120b` to use the model in the recorded run. Groq receives the sender, subject and body of each uncached email.
 
-## Results and limits
+## How it works
 
-Run `npm run eval` to score the inbox or `npm run triage` to export deals and the daily brief.
+The model suggests a category and priority, then quotes the parts of the email that support each field. Without a key, local rules extract the same kinds of information.
 
-| Recorded run | Time per email | API usage for 15 emails |
-| --- | ---: | --- |
-| [Local](output/evaluation.before-groq.json) | 11 ms | Free |
-| [Groq](output/evaluation.json) | 2.76 s | 7,737 input and 8,103 output tokens. Billing unavailable. |
+Code checks that quotes appear in the email, normalizes amounts and dates, and groups related messages. For example, when Dew Lab cuts its offer from ₹120,000 to ₹100,000, the app keeps the original two reels and three stories. That makes the revised offer ₹10,000 below Riya’s rate.
 
-Both matched 15/15 categories, 73/73 fields and 20/20 expected risks on the [development set](eval/expected.json). Risk recall missed an earlier false alarm when the extractor counted the same reel twice. With another week, I’d test false positives and deal grouping on independently labeled emails.
+Pricing, safety checks and reply templates stay in code so an email can’t override Riya’s rules.
 
-At 1,000 emails per day, budget up to 2,000 requests including retries and use a persistent queue with shared rate limits.
+## Evaluation
 
-OpenAI Codex helped implement and test the app, draft labels, investigate failures and write documentation.
+Run `npm run eval` to compare results before manual corrections with the [expected answers](eval/expected.json). This overwrites `output/evaluation.json`. The [plain-text report](public/evals.txt) records all 15 cases.
+
+| Saved run | Categories | Key fields | Expected risks found |
+| --- | ---: | ---: | ---: |
+| [First local run](eval/first-local.json) | 15/15 | 72/73 | 20/20 |
+| [Local after fix](output/evaluation.before-groq.json) | 15/15 | 73/73 | 20/20 |
+| [Groq](output/evaluation.json) | 15/15 | 73/73 | 20/20 |
+
+The first run counted SnapMeal’s reel twice and flagged a fair offer as underpaid. Risk recall missed that false alarm because it only counts expected flags.
+
+[Comparing the runs](eval/consistency.md) also exposed errors outside the score. Groq mistook Riya’s greeting for the sender’s name in four emails and raised the priority of two incomplete offers with no deadline. These 15 emails were also used during development, so the scores say little about new mail.
+
+## Time and cost
+
+| Mode | Average per email | API cost per email | 1,000 emails per day, processed serially |
+| --- | ---: | ---: | ---: |
+| Local | 11 ms | $0 | ~11 seconds, $0 |
+| Groq | 2.76 s | ~$0.00055 | ~46 minutes, $0.55 |
+
+Groq used 7,737 input and 8,103 output tokens. Costs use [published rates](https://console.groq.com/docs/model/openai/gpt-oss-120b) and exclude hosting. Three emails hit rate limits and needed a second pass. Timing excludes the gap between passes. At that volume I’d queue uncached emails and limit retries across workers.
+
+## With another week
+
+I’d test on independently labeled emails, measure false alarms and incorrect deal merges, and check sender names against signatures before using them in drafts.
+
+## AI coding tools
+
+I used OpenAI Codex to implement and test the app, draft evaluation labels, investigate mismatches and write the documentation.
